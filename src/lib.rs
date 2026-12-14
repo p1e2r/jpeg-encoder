@@ -448,6 +448,36 @@ mod tests {
     }
 
     #[test]
+    fn test_cmyk_is_never_subsampled() {
+        // Qualities below 90 default to 2x2 subsampling, which must not be applied to C, M and Y.
+        let (data, width, height) = create_test_img_cmyk();
+
+        let mut result = Vec::new();
+        let mut encoder = Encoder::new(&mut result, 80);
+        encoder.set_sampling_factor(SamplingFactor::F_2_2);
+        encoder
+            .encode(&data, width, height, ColorType::Cmyk)
+            .unwrap();
+
+        // SOF0 segment: marker, length (2), precision, height (2), width (2), components,
+        // then 3 bytes per component: id, sampling factors, quantization table
+        let sof = result.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
+        assert_eq!(result[sof + 9], 4);
+        for c in 0..4 {
+            assert_eq!(
+                result[sof + 10 + c * 3 + 1],
+                0x11,
+                "component {} is subsampled",
+                c
+            );
+        }
+
+        let (img, info) = decode(&result);
+        assert_eq!(info.pixel_format, PixelFormat::CMYK32);
+        assert_eq!(img.len(), data.len());
+    }
+
+    #[test]
     fn test_ycck() {
         let (data, width, height) = create_test_img_cmyk();
 

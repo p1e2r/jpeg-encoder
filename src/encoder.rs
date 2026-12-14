@@ -308,6 +308,9 @@ impl<W: JfifWrite> Encoder<W> {
     }
 
     /// Set chroma subsampling factor
+    ///
+    /// The factor applies to images encoded as YCbCr or YCCK. Grayscale and CMYK images
+    /// are always encoded without subsampling.
     pub fn set_sampling_factor(&mut self, sampling: SamplingFactor) {
         self.sampling_factor = sampling;
     }
@@ -621,16 +624,13 @@ impl<W: JfifWrite> Encoder<W> {
                 add_component!(self.components, 2, 1, 1, 1);
             }
             JpegColorType::Cmyk => {
+                // C, M and Y are color primaries, not chroma, so they are never subsampled.
+                // Subsampling them relative to K blurs most of the image detail and produces
+                // files that several decoders fail on.
                 add_component!(self.components, 0, 1, 1, 1);
                 add_component!(self.components, 1, 1, 1, 1);
                 add_component!(self.components, 2, 1, 1, 1);
-                add_component!(
-                    self.components,
-                    3,
-                    0,
-                    horizontal_sampling_factor,
-                    vertical_sampling_factor
-                );
+                add_component!(self.components, 3, 0, 1, 1);
             }
             JpegColorType::Ycck => {
                 add_component!(
