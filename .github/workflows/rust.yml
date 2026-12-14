@@ -63,3 +63,55 @@ jobs:
           components: rustfmt
       - name: Run rustfmt check
         run: cargo fmt -- --check
+
+  clippy:
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Clippy (simd)
+        run: cargo clippy --all-targets --features simd -- -D warnings
+      - name: Clippy (no_std)
+        run: cargo clippy --no-default-features -- -D warnings
+
+  miri:
+
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        rustflags: ["", "-Ctarget-feature=+avx2"]
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri, rust-src
+      - name: Miri (unsafe AVX2 code and the scalar fallback)
+        env:
+          RUSTFLAGS: ${{ matrix.rustflags }}
+        run: cargo miri test --features simd --lib avx2
+
+  fuzz:
+
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        target:
+          - encode_roundtrip_any
+          - encode_rgb_progressive
+          - encode_rgb_optimized
+          - encode_rgb_custom_q_table
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: Fuzz smoke run
+        run: cargo fuzz run ${{ matrix.target }} -- -max_total_time=60 -rss_limit_mb=4096
