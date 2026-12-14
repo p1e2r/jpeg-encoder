@@ -769,7 +769,7 @@ impl<W: JfifWrite> Encoder<W> {
                 let y = y + block_y * 8 * max_v_sampling;
                 let y = (y.min(height as usize - 1)) as u16;
 
-                image.fill_buffers(y, &mut row);
+                fill_row(&image, y, &mut row, self.components.len())?;
 
                 for _ in usize::from(width)..buffer_width {
                     for channel in &mut row {
@@ -860,7 +860,7 @@ impl<W: JfifWrite> Encoder<W> {
         image: I,
         q_tables: &[QuantizationTable; 2],
     ) -> Result<(), EncodingError> {
-        let blocks = self.encode_blocks::<_, OP>(&image, q_tables);
+        let blocks = self.encode_blocks::<_, OP>(&image, q_tables)?;
 
         if self.optimize_huffman_table {
             self.optimize_huffman_table(&blocks);
@@ -920,7 +920,7 @@ impl<W: JfifWrite> Encoder<W> {
         scans: u8,
         q_tables: &[QuantizationTable; 2],
     ) -> Result<(), EncodingError> {
-        let blocks = self.encode_blocks::<_, OP>(&image, q_tables);
+        let blocks = self.encode_blocks::<_, OP>(&image, q_tables)?;
 
         if self.optimize_huffman_table {
             self.optimize_huffman_table(&blocks);
@@ -1014,7 +1014,7 @@ impl<W: JfifWrite> Encoder<W> {
         &mut self,
         image: &I,
         q_tables: &[QuantizationTable; 2],
-    ) -> [Vec<AlignedBlock>; 4] {
+    ) -> Result<[Vec<AlignedBlock>; 4], EncodingError> {
         let width = image.width();
         let height = image.height();
 
@@ -1034,7 +1034,7 @@ impl<W: JfifWrite> Encoder<W> {
         for y in 0..num_rows * 8 {
             let y = (y.min(usize::from(height) - 1)) as u16;
 
-            image.fill_buffers(y, &mut row);
+            fill_row(image, y, &mut row, self.components.len())?;
 
             for _ in usize::from(width)..num_cols * 8 {
                 for channel in &mut row {
@@ -1090,7 +1090,7 @@ impl<W: JfifWrite> Encoder<W> {
                 }
             }
         }
-        blocks
+        Ok(blocks)
     }
 
     fn init_block_buffers(&mut self, buffer_size: usize) -> [Vec<AlignedBlock>; 4] {
@@ -1249,6 +1249,35 @@ impl Encoder<BufWriter<File>> {
         let buf = BufWriter::new(file);
         Ok(Self::new(buf, quality))
     }
+}
+
+/// Appends one image row to the component buffers and checks that the
+/// [ImageBuffer] added exactly `width` samples to every component in use.
+///
+/// A user supplied buffer that writes too few samples would otherwise panic on an
+/// out of bounds index, and one that writes too many would silently shift the image.
+fn fill_row<I: ImageBuffer>(
+    image: &I,
+    y: u16,
+    rows: &mut [Vec<u8>; 4],
+    num_components: usize,
+) -> Result<(), EncodingError> {
+    let before: [usize; 4] = core::array::from_fn(|i| rows[i].len());
+
+    image.fill_buffers(y, rows);
+
+    let width = usize::from(image.width());
+
+    for (row, &start) in rows.iter().zip(before.iter()).take(num_components) {
+        if row.len() != start + width {
+            return Err(EncodingError::BadImageData {
+                length: row.len().saturating_sub(start),
+                required: width,
+            });
+        }
+    }
+
+    Ok(())
 }
 
 fn get_block(

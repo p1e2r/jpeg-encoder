@@ -13,7 +13,8 @@ pub enum EncodingError {
     /// Color profile exceeds maximum allowed data length
     IccTooLarge(usize),
 
-    /// Image data is too short
+    /// Image data is too short, or an [ImageBuffer](crate::ImageBuffer) produced a row of the
+    /// wrong length
     BadImageData { length: usize, required: usize },
 
     /// Width or height is zero

@@ -691,6 +691,50 @@ mod tests {
         assert!(encoder.add_exif_metadata(&vec![0u8; 65528]).is_err());
     }
 
+    struct BadRows(usize);
+
+    impl crate::ImageBuffer for BadRows {
+        fn get_jpeg_color_type(&self) -> crate::JpegColorType {
+            crate::JpegColorType::Ycbcr
+        }
+
+        fn width(&self) -> u16 {
+            16
+        }
+
+        fn height(&self) -> u16 {
+            16
+        }
+
+        fn fill_buffers(&self, _y: u16, buffers: &mut [Vec<u8>; 4]) {
+            for _ in 0..self.0 {
+                buffers[0].push(100);
+                buffers[1].push(128);
+                buffers[2].push(128);
+            }
+        }
+    }
+
+    #[test]
+    fn test_image_buffer_wrong_row_length() {
+        for samples in [0, 3, 15, 17, 40] {
+            for progressive in [false, true] {
+                let mut encoder = Encoder::new(Vec::new(), 90);
+                encoder.set_progressive(progressive);
+                match encoder.encode_image(BadRows(samples)) {
+                    Err(crate::EncodingError::BadImageData { length, required }) => {
+                        assert_eq!((length, required), (samples, 16));
+                    }
+                    other => panic!("{} samples: unexpected result {:?}", samples, other),
+                }
+            }
+        }
+
+        Encoder::new(Vec::new(), 90)
+            .encode_image(BadRows(16))
+            .unwrap();
+    }
+
     #[test]
     fn test_progressive_all_scan_counts() {
         let (data, width, height) = create_test_img_rgb();

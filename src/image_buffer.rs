@@ -94,6 +94,12 @@ pub trait ImageBuffer {
     fn height(&self) -> u16;
 
     /// Add color values for the row to color component buffers
+    ///
+    /// Implementations must append exactly [width](ImageBuffer::width) values to each buffer
+    /// used by the color type (1 for [Luma](JpegColorType::Luma), 3 for
+    /// [Ycbcr](JpegColorType::Ycbcr), 4 for [Cmyk](JpegColorType::Cmyk) and
+    /// [Ycck](JpegColorType::Ycck)) and must not remove values already present.
+    /// Otherwise encoding fails with [EncodingError::BadImageData](crate::EncodingError::BadImageData).
     fn fill_buffers(&self, y: u16, buffers: &mut [Vec<u8>; 4]);
 }
 
