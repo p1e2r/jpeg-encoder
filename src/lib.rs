@@ -165,10 +165,10 @@ mod tests {
         data: Vec<u8>,
         width: u16,
         height: u16,
-        result: &mut Vec<u8>,
+        result: &mut [u8],
         pixel_format: PixelFormat,
     ) {
-        let (img, info) = decode(&result);
+        let (img, info) = decode(result);
 
         assert_eq!(info.pixel_format, pixel_format);
         assert_eq!(info.width, width);
