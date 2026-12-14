@@ -665,6 +665,33 @@ mod tests {
     }
 
     #[test]
+    fn test_icc_profile_max_size() {
+        // 255 chunks of 65519 bytes is the documented maximum
+        const MAX: usize = 255 * 65519;
+
+        let mut encoder = Encoder::new(Vec::new(), 90);
+        encoder.add_icc_profile(&vec![0u8; MAX]).unwrap();
+
+        let mut encoder = Encoder::new(Vec::new(), 90);
+        assert!(encoder.add_icc_profile(&vec![0u8; MAX + 1]).is_err());
+
+        // The last chunk carries sequence number 255 of 255
+        let mut result = Vec::new();
+        let mut encoder = Encoder::new(&mut result, 90);
+        encoder.add_icc_profile(&vec![7u8; MAX]).unwrap();
+        encoder.encode(&[0, 0, 0], 1, 1, ColorType::Rgb).unwrap();
+        let marker = b"ICC_PROFILE\0\xFF\xFF";
+        assert!(result.windows(marker.len()).any(|w| w == marker));
+    }
+
+    #[test]
+    fn test_exif_max_size() {
+        let mut encoder = Encoder::new(Vec::new(), 90);
+        encoder.add_exif_metadata(&vec![0u8; 65527]).unwrap();
+        assert!(encoder.add_exif_metadata(&vec![0u8; 65528]).is_err());
+    }
+
+    #[test]
     fn test_progressive_all_scan_counts() {
         let (data, width, height) = create_test_img_rgb();
 

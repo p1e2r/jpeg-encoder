@@ -418,7 +418,8 @@ impl<W: JfifWrite> Encoder<W> {
 
     /// Add an ICC profile
     ///
-    /// The maximum allowed data length is 16,707,345 bytes.
+    /// The maximum allowed data length is 16,707,345 bytes (255 APP2 segments).
+    /// An empty profile adds nothing.
     ///
     /// # Errors
     ///
@@ -432,8 +433,8 @@ impl<W: JfifWrite> Encoder<W> {
 
         let num_chunks = data.len().div_ceil(MAX_CHUNK_LENGTH);
 
-        // Sequence number is stored as a byte and starts with 1
-        if num_chunks >= 255 {
+        // Sequence number is stored as a byte and starts with 1, so up to 255 chunks fit
+        if num_chunks > 255 {
             return Err(EncodingError::IccTooLarge(data.len()));
         }
 
@@ -452,7 +453,7 @@ impl<W: JfifWrite> Encoder<W> {
 
     /// Embeds Exif metadata into the image
     ///
-    /// The maximum allowed data length is 65,528 bytes.
+    /// The maximum allowed data length is 65,527 bytes.
     ///
     /// # Errors
     ///
