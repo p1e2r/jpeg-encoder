@@ -298,6 +298,12 @@ impl<W: JfifWrite> Encoder<W> {
     }
 
     /// Set quality setting. Quality must be between 1 and 100 where 100 is the highest image quality.
+    ///
+    /// Values of 0 are treated like 1 and values above 100 like 100.
+    ///
+    /// This does not change the sampling factor that [new](Encoder::new) picked from the
+    /// initial quality. Call [set_sampling_factor](Encoder::set_sampling_factor) as well if
+    /// the subsampling should follow the new quality.
     pub fn set_quality(&mut self, quality: u8) {
         self.quality = quality;
     }
@@ -472,6 +478,22 @@ impl<W: JfifWrite> Encoder<W> {
     /// Encode an image
     ///
     /// Data format and length must conform to specified width, height and color type.
+    ///
+    /// # Errors
+    /// - [ZeroImageDimensions](EncodingError::ZeroImageDimensions) if width or height is 0
+    /// - [BadImageData](EncodingError::BadImageData) if `data` is shorter than
+    ///   `width * height * bytes per pixel`
+    /// - [IoError](EncodingError::IoError) (with the `std` feature) if writing fails.
+    ///   The writer may then hold a partial, invalid JPEG.
+    ///
+    /// # Limits
+    /// The JPEG format allows dimensions up to 65535, but libjpeg and libjpeg-turbo refuse
+    /// to decode images wider or taller than 65500 pixels.
+    ///
+    /// Progressive encoding, optimized Huffman tables and sampling factors with a factor
+    /// of 4 keep the transformed image in memory until it is written, at least 2 bytes per
+    /// pixel and component (about 150 MB peak for a 4096x4096 RGB image). Baseline encoding
+    /// with the other sampling factors only buffers one row of blocks.
     pub fn encode(
         self,
         data: &[u8],
@@ -542,6 +564,10 @@ impl<W: JfifWrite> Encoder<W> {
     }
 
     /// Encode an image
+    ///
+    /// # Errors
+    /// The same errors as [encode](Encoder::encode). A custom [ImageBuffer] that writes a row
+    /// of the wrong length returns [BadImageData](EncodingError::BadImageData).
     pub fn encode_image<I: ImageBuffer>(self, image: I) -> Result<(), EncodingError> {
         #[cfg(all(feature = "simd", any(target_arch = "x86", target_arch = "x86_64")))]
         {
